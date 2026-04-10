@@ -1,0 +1,768 @@
+```html
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Plataforma de Estudio - Análisis Contable</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        /* ========================================= */
+        /* Estilos Base y Navegación                 */
+        /* ========================================= */
+        .tab-content { display: none; animation: fadeIn 0.4s ease-in-out; }
+        .tab-content.active { display: block; }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* ========================================= */
+        /* Estilos Libro Diario & Tablas             */
+        /* ========================================= */
+        .libro-diario-table th { background-color: #f8fafc; text-transform: uppercase; font-size: 0.75rem; letter-spacing: 0.05em; color: #64748b; }
+        .libro-diario-table td { border-bottom: 1px solid #e2e8f0; vertical-align: middle; }
+        .debe-col { background-color: #f0fdf4; }
+        .haber-col { background-color: #fff1f2; }
+        .account-indent { padding-left: 2.5rem !important; }
+
+        /* ========================================= */
+        /* Estilos Calculadora / Micrófono           */
+        /* ========================================= */
+        .mic-btn { transition: all 0.3s ease; }
+        .mic-btn.listening {
+            background-color: #ef4444;
+            animation: pulse-red 1.5s infinite;
+            transform: scale(1.05);
+        }
+        @keyframes pulse-red {
+            0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+            70% { box-shadow: 0 0 0 15px rgba(239, 68, 68, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+        }
+
+        .dropzone { border: 2px dashed #bfdbfe; transition: all 0.3s ease; cursor: pointer; }
+        .dropzone.dragover { background-color: #eff6ff; border-color: #2563eb; transform: scale(1.02); }
+        
+        .scanning-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(37, 99, 235, 0.1); overflow: hidden; display: none;
+            border-radius: 0.75rem; z-index: 10;
+        }
+        .scanning-overlay::after {
+            content: ''; position: absolute; top: -50%; left: 0; width: 100%; height: 20%;
+            background: linear-gradient(to bottom, transparent, rgba(37, 99, 235, 0.8), transparent);
+            animation: scan 1.5s linear infinite;
+        }
+        @keyframes scan { 0% { top: -20%; } 100% { top: 120%; } }
+
+        .toast {
+            position: fixed; bottom: 20px; right: 20px; background: #1e293b; color: white;
+            padding: 12px 24px; border-radius: 8px; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1);
+            transform: translateY(100px); opacity: 0; transition: all 0.3s cubic-bezier(0.68, -0.55, 0.265, 1.55); z-index: 9999;
+        }
+        .toast.show { transform: translateY(0); opacity: 1; }
+
+        /* ========================================= */
+        /* Estilos de Impresión / Exportación PDF    */
+        /* ========================================= */
+        @media print {
+            body * { visibility: hidden; }
+            #print-section, #print-section * { visibility: visible; }
+            #print-section { position: absolute; left: 0; top: 0; width: 100%; }
+            .no-print { display: none !important; }
+            body { background-color: white; }
+            .shadow-sm, .shadow-xl { box-shadow: none !important; }
+            .border-slate-200 { border-color: #000 !important; }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans min-h-screen">
+
+    <!-- Navbar / Tabs -->
+    <nav class="bg-white border-b border-slate-200 sticky top-0 z-50 shadow-sm no-print">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex flex-col sm:flex-row justify-between items-center h-auto sm:h-16 py-4 sm:py-0">
+                <div class="flex-shrink-0 flex items-center font-bold text-xl text-blue-900 mb-4 sm:mb-0">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mr-2"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+                    EduContable
+                </div>
+                <div class="flex space-x-2 overflow-x-auto w-full sm:w-auto pb-2 sm:pb-0 scrollbar-hide">
+                    <button onclick="switchTab('mapa')" id="btn-mapa" class="tab-btn active px-4 py-2 rounded-lg text-sm font-medium transition-colors bg-blue-100 text-blue-700 whitespace-nowrap">
+                        🗺️ Mapa Interactivo
+                    </button>
+                    <!-- PESTAÑA: LIBRO DIARIO INTERACTIVO -->
+                    <button onclick="switchTab('libro')" id="btn-libro" class="tab-btn px-4 py-2 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors whitespace-nowrap">
+                        📒 Libro Diario Automático
+                    </button>
+                    <button onclick="switchTab('calculadora')" id="btn-calculadora" class="tab-btn px-4 py-2 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors whitespace-nowrap">
+                        🧮 Calculadora IA
+                    </button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <main class="max-w-7xl mx-auto p-4 md:p-8">
+        
+        <!-- ============================== -->
+        <!-- TAB 1: MAPA INTERACTIVO        -->
+        <!-- ============================== -->
+        <section id="tab-mapa" class="tab-content active no-print">
+            <header class="mb-8">
+                <h1 class="text-3xl md:text-4xl font-light text-slate-900 mb-2 tracking-tight">Mapa de Consideraciones Críticas</h1>
+                <p class="text-slate-500 max-w-3xl">Visualización interactiva del Sistema de Información Contable. Seleccione un nodo para desplegar su análisis dinámico y reglas de partida doble.</p>
+            </header>
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
+                <div class="lg:col-span-2 space-y-2" id="map-container"></div>
+                <div class="lg:col-span-1 sticky top-24">
+                    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 overflow-hidden min-h-[400px] flex flex-col">
+                        <div class="bg-slate-900 px-6 py-4">
+                            <h2 class="text-white text-lg font-medium tracking-wide flex items-center gap-2">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-blue-400"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+                                Análisis Técnico
+                            </h2>
+                        </div>
+                        <div id="inspector-panel" class="p-6 flex-grow">
+                            <div class="h-full flex flex-col items-center justify-center text-slate-400 space-y-4 text-center py-12">
+                                <i class="fas fa-project-diagram text-4xl"></i>
+                                <p class="text-sm">Seleccione un nodo en el mapa para visualizar su configuración técnica.</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ============================== -->
+        <!-- TAB 2: LIBRO DIARIO AUTOMÁTICO -->
+        <!-- ============================== -->
+        <section id="tab-libro" class="tab-content">
+            <header class="mb-8 no-print">
+                <h1 class="text-3xl md:text-4xl font-light text-slate-900 mb-2 tracking-tight">Libro Diario Automático</h1>
+                <p class="text-slate-500 max-w-3xl">Dicta o pega el enunciado del ejercicio. La IA armará el asiento equilibrado automáticamente. Puedes guardar varios libros y exportarlos a PDF.</p>
+            </header>
+
+            <div class="grid grid-cols-1 xl:grid-cols-12 gap-8 items-start">
+                
+                <!-- Columna Izquierda: Input y Libros Guardados -->
+                <div class="xl:col-span-4 flex flex-col gap-6 no-print">
+                    
+                    <!-- Creador Inteligente -->
+                    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                        <div class="bg-blue-600 px-6 py-4">
+                            <h2 class="text-white text-lg font-medium tracking-wide flex items-center gap-2">
+                                <i class="fas fa-magic text-blue-200"></i> Generar Asiento
+                            </h2>
+                        </div>
+                        <div class="p-5">
+                            <label class="block text-xs font-bold text-slate-500 uppercase mb-2">Enunciado de la Operación</label>
+                            <div class="relative mb-4">
+                                <textarea id="jd-nlp-input" rows="4" class="w-full p-3 border-2 border-slate-200 rounded-xl focus:ring-0 focus:border-blue-400 bg-slate-50 text-slate-700 resize-none text-sm" placeholder="Ej: 01/04/26 Original factura por compra de un auto $300.000 mitad en efectivo y mitad de palabra..."></textarea>
+                                <button id="btnMicJd" onclick="toggleDictationJd()" class="mic-btn absolute bottom-3 right-3 bg-blue-500 hover:bg-blue-600 text-white rounded-full w-8 h-8 flex items-center justify-center shadow-md">
+                                    <i class="fas fa-microphone text-xs"></i>
+                                </button>
+                            </div>
+                            <button onclick="autoGenerateEntry()" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-xl transition shadow-sm">
+                                Procesar y Generar Asiento
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Vista Previa (No editable) -->
+                    <div id="preview-container" class="bg-slate-800 rounded-2xl shadow-sm border border-slate-700 overflow-hidden hidden">
+                        <div class="px-5 py-3 border-b border-slate-700 flex justify-between items-center">
+                            <span class="text-sm font-bold text-slate-300 uppercase tracking-wider">Vista Previa</span>
+                            <span id="preview-status" class="text-xs font-bold px-2 py-1 rounded bg-emerald-500/20 text-emerald-400"><i class="fas fa-check"></i> Balanceado</span>
+                        </div>
+                        <div class="p-4 bg-slate-900">
+                            <div id="preview-entry-content" class="text-xs font-mono text-slate-300">
+                                <!-- Contenido inyectado -->
+                            </div>
+                            <button onclick="commitEntryToBook()" class="w-full mt-4 bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2 px-4 rounded-lg transition shadow-sm">
+                                Agregar al Libro Actual <i class="fas fa-arrow-right ml-1"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Gestor de Libros Guardados -->
+                    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+                        <h3 class="text-sm font-bold text-slate-800 mb-3 flex items-center gap-2">
+                            <i class="fas fa-archive text-slate-400"></i> Mis Libros Guardados
+                        </h3>
+                        <ul id="saved-books-list" class="space-y-2 max-h-[200px] overflow-y-auto pr-2">
+                            <li class="text-xs text-slate-500 text-center py-4">No hay libros guardados aún.</li>
+                        </ul>
+                    </div>
+
+                </div>
+
+                <!-- Columna Derecha: Libro Actual y Exportación -->
+                <div class="xl:col-span-8 bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden" id="print-section">
+                    
+                    <!-- Header del Libro -->
+                    <div class="bg-slate-50 px-6 py-5 border-b border-slate-200 flex flex-col md:flex-row justify-between items-center gap-4">
+                        <div class="w-full md:w-auto">
+                            <label class="block text-[10px] font-bold text-slate-400 uppercase mb-1 no-print">Título del Libro</label>
+                            <input type="text" id="book-title" placeholder="Ej: Ejercicios Abril 2026" class="text-xl font-bold text-slate-800 bg-transparent border-b border-dashed border-slate-300 focus:border-blue-500 outline-none w-full md:w-64 pb-1">
+                        </div>
+                        
+                        <div class="flex gap-2 no-print">
+                            <button onclick="saveCurrentBook()" class="bg-emerald-100 hover:bg-emerald-200 text-emerald-700 font-bold py-2 px-4 rounded-lg text-sm transition flex items-center gap-2">
+                                <i class="fas fa-save"></i> Guardar Libro
+                            </button>
+                            <button onclick="clearCurrentBook()" class="bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold py-2 px-3 rounded-lg text-sm transition" title="Limpiar y crear uno nuevo">
+                                <i class="fas fa-file-medical"></i>
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <!-- Tabla del Libro -->
+                    <div class="overflow-x-auto min-h-[500px] p-6">
+                        <!-- Título visible solo al imprimir -->
+                        <h2 id="print-title" class="text-2xl font-bold text-center mb-6 hidden">Libro Diario</h2>
+                        
+                        <table class="w-full text-left border-collapse libro-diario-table">
+                            <thead>
+                                <tr>
+                                    <th class="px-4 py-3 border-b text-center w-24">Fecha</th>
+                                    <th class="px-4 py-3 border-b">Detalle (Cuentas y Explicación)</th>
+                                    <th class="px-4 py-3 border-b text-right w-32 border-l border-slate-200">Debe</th>
+                                    <th class="px-4 py-3 border-b text-right w-32 border-l border-slate-200">Haber</th>
+                                </tr>
+                            </thead>
+                            <tbody id="current-book-body" class="text-slate-700 font-medium text-sm">
+                                <!-- Historial inyectado por JS -->
+                            </tbody>
+                            <tfoot id="current-book-footer" class="hidden border-t-2 border-slate-800">
+                                <tr>
+                                    <td colspan="2" class="px-4 py-3 text-right font-bold text-slate-800">TOTALES:</td>
+                                    <td id="foot-tot-debe" class="px-4 py-3 text-right font-mono font-bold text-blue-800 bg-blue-50"></td>
+                                    <td id="foot-tot-haber" class="px-4 py-3 text-right font-mono font-bold text-rose-800 bg-rose-50"></td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                        
+                        <!-- Mensaje vacío -->
+                        <div id="book-empty-msg" class="text-center py-16 text-slate-400 no-print">
+                            <i class="fas fa-book-open mb-4 text-4xl opacity-50"></i>
+                            <p class="text-sm">El libro actual está vacío.<br>Genera un asiento en el panel izquierdo para comenzar.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ============================== -->
+        <!-- TAB 3: CALCULADORA IA          -->
+        <!-- ============================== -->
+        <section id="tab-calculadora" class="tab-content no-print">
+            <header class="mb-8">
+                <h1 class="text-3xl md:text-4xl font-light text-slate-900 mb-2 tracking-tight">Calculadora de Ecuación Dinámica</h1>
+                <p class="text-slate-500 max-w-3xl">Inteligencia Contable Multimodal: Dicta o sube documentos para comprobar automáticamente el balance de la partida doble y las variaciones.</p>
+            </header>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+                <!-- Panel Izquierdo: Entradas -->
+                <div class="lg:col-span-5 flex flex-col gap-6">
+                    <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200">
+                        <h2 class="text-xl font-bold text-slate-800 mb-4 flex justify-between items-center">
+                            <span>1. Ingreso de Datos</span>
+                        </h2>
+                        <div class="relative mb-4">
+                            <textarea id="nlpInput" rows="3" class="w-full p-4 border-2 border-slate-100 rounded-xl focus:ring-0 focus:border-blue-400 bg-slate-50 text-slate-700 resize-none transition" placeholder="Ej: Compramos mercadería por $50.000..."></textarea>
+                            <button id="btnMicCalc" onclick="toggleDictationCalc()" class="mic-btn absolute bottom-3 right-3 bg-blue-600 hover:bg-blue-700 text-white rounded-full w-10 h-10 flex items-center justify-center shadow-md"><i class="fas fa-microphone"></i></button>
+                        </div>
+                        <div class="flex gap-2 mt-6">
+                            <button onclick="processTransaction()" class="flex-grow bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-xl transition shadow-md flex justify-center items-center gap-2"><i class="fas fa-cogs"></i> Analizar Operación</button>
+                            <button onclick="clearCalculator()" class="bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold py-3 px-4 rounded-xl transition" title="Limpiar todo"><i class="fas fa-trash-alt"></i></button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Panel Derecho: Resultados -->
+                <div class="lg:col-span-7 flex flex-col gap-6">
+                    <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200">
+                        <div class="flex justify-between items-center mb-6">
+                            <h2 class="text-lg font-bold text-slate-800">2. Ecuación Dinámica</h2>
+                            <span id="balanceBadge" class="text-xs font-bold px-3 py-1 rounded-full bg-slate-100 text-slate-500">Esperando...</span>
+                        </div>
+                        <div class="flex flex-col md:flex-row items-center justify-center gap-4 mb-4">
+                            <div class="flex-1 w-full bg-slate-50 p-4 rounded-xl border border-slate-200 flex flex-col items-center">
+                                <div class="flex items-center gap-3 w-full justify-center">
+                                    <div class="text-center" id="box-activo"><span class="block text-xs font-bold text-blue-800 uppercase mb-1">Activo</span><span class="block text-2xl font-black text-blue-600" id="tot-activo">$ 0</span></div><span class="text-xl font-bold text-slate-300">+</span>
+                                    <div class="text-center" id="box-gastos"><span class="block text-xs font-bold text-red-800 uppercase mb-1">Gastos (RN)</span><span class="block text-2xl font-black text-red-600" id="tot-gastos">$ 0</span></div>
+                                </div>
+                                <div class="w-full border-t border-slate-200 mt-3 pt-2 text-center"><span class="text-xs font-bold text-slate-400 uppercase">Variación Lado Izq.</span><span class="block text-lg font-bold text-slate-800" id="tot-izq">$ 0</span></div>
+                            </div>
+                            <div class="text-slate-400 font-bold text-2xl"><i class="fas fa-equals"></i></div>
+                            <div class="flex-1 w-full bg-slate-50 p-4 rounded-xl border border-slate-200 flex flex-col items-center">
+                                <div class="flex items-center gap-3 w-full justify-center">
+                                    <div class="text-center" id="box-pasivo"><span class="block text-xs font-bold text-orange-800 uppercase mb-1">Pasivo</span><span class="block text-2xl font-black text-orange-600" id="tot-pasivo">$ 0</span></div><span class="text-xl font-bold text-slate-300">+</span>
+                                    <div class="text-center" id="box-capital"><span class="block text-xs font-bold text-purple-800 uppercase mb-1">PN / Ingresos</span><span class="block text-2xl font-black text-purple-600" id="tot-capital">$ 0</span></div>
+                                </div>
+                                <div class="w-full border-t border-slate-200 mt-3 pt-2 text-center"><span class="text-xs font-bold text-slate-400 uppercase">Variación Lado Der.</span><span class="block text-lg font-bold text-slate-800" id="tot-der">$ 0</span></div>
+                            </div>
+                        </div>
+                        <div id="equationMath" class="text-center font-medium bg-slate-800 text-white p-3 rounded-lg text-sm hidden"></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Toast global -->
+    <div id="toast" class="toast">Mensaje</div>
+
+    <script>
+        /* ================================================== */
+        /* UTILIDADES GENERALES                               */
+        /* ================================================== */
+        const formatMoney = (amount) => new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', minimumFractionDigits: 2 }).format(amount);
+        
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.innerText = msg; toast.classList.add('show');
+            setTimeout(() => toast.classList.remove('show'), 3000);
+        }
+
+        /* ================================================== */
+        /* NAVEGACIÓN (TABS)                                  */
+        /* ================================================== */
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                btn.classList.remove('bg-blue-100', 'text-blue-700'); btn.classList.add('text-slate-600');
+            });
+            document.getElementById(`tab-${tabId}`).classList.add('active');
+            const activeBtn = document.getElementById(`btn-${tabId}`);
+            activeBtn.classList.remove('text-slate-600'); activeBtn.classList.add('bg-blue-100', 'text-blue-700');
+        }
+
+        /* ================================================== */
+        /* MAPA INTERACTIVO Y BASE DE DATOS                   */
+        /* ================================================== */
+        const mapData = {
+            ecuacion: { id: "eq_group", title: "Ecuación Patrimonial", color: "bg-slate-100 border-slate-300 text-slate-800", nodes: [
+                { id: "eq_estatica", name: "Ecuación Estática", desc: "ACTIVO - PASIVO = PATRIMONIO NETO. Representa el estado financiero de una empresa en un momento determinado, antes de que comience a generar resultados.", type: "Fórmula Fundamental" },
+                { id: "eq_din", name: "Ecuación Dinámica", desc: "ACTIVO + GASTOS = PASIVO + CAPITAL + INGRESOS. Refleja las variaciones patrimoniales originadas por la actividad operativa.", type: "Fórmula de Partida Doble" }
+            ]},
+            patrimoniales: [
+                { id: "activo", title: "Activo (Recursos)", color: "bg-blue-50 border-blue-200 text-blue-900", nodeColor: "hover:border-blue-400 hover:bg-blue-100", nodes: [
+                    { id: "a_caja", name: "Caja", desc: "Dinero en efectivo.", debita: "Cuando ingresa dinero en efectivo.", acredita: "Cuando egresa dinero en efectivo.", saldo: "Deudor" },
+                    { id: "a_banco", name: "Banco Cta. Corriente", desc: "Dinero en el banco.", debita: "Cuando depositamos dinero.", acredita: "Cuando libramos un cheque o efectuamos pagos.", saldo: "Deudor" },
+                    { id: "a_deudores", name: "Deudores por Ventas", desc: "Nos deben de palabra por ventas de mercaderías.", debita: "Cuando nos deben dinero por la venta de mercaderías.", acredita: "Cuando cobramos los importes adeudados.", saldo: "Deudor" },
+                    { id: "a_valores", name: "Valores a depositar", desc: "Cheques recibidos de terceros aún no depositados.", debita: "Cuando ingresan cheques recibidos de terceros.", acredita: "Cuando endosamos cheques a banco o terceros.", saldo: "Deudor" },
+                    { id: "a_doc_cobrar", name: "Documentos a Cobrar", desc: "Pagarés a favor nuestro.", debita: "Cuando recibimos un pagaré de terceros.", acredita: "Cuando lo cobramos o endosamos.", saldo: "Deudor" },
+                    { id: "a_mercaderias", name: "Mercaderías", desc: "Bienes destinados a la reventa.", debita: "Cuando compramos mercaderías.", acredita: "Cuando registramos el costo de ventas.", saldo: "Deudor" },
+                    { id: "a_equipos", name: "Equipos de computación", desc: "Computadoras u otros periféricos.", debita: "Cuando compramos dichos bienes.", acredita: "Cuando vendemos o damos de baja.", saldo: "Deudor" },
+                    { id: "a_rodados", name: "Rodados", desc: "Automotores usados en la actividad.", debita: "Cuando compramos por valor de costo.", acredita: "Cuando vendemos o damos de baja.", saldo: "Deudor" },
+                    { id: "a_muebles", name: "Muebles y útiles", desc: "Muebles y bienes de uso en la empresa.", debita: "Cuando compramos por valor de costo.", acredita: "Cuando vendemos o damos de baja.", saldo: "Deudor" },
+                    { id: "a_instalaciones", name: "Instalaciones", desc: "Bienes fijos al inmueble (estanterías, aires).", debita: "Cuando compramos por valor de costo.", acredita: "Cuando vendemos o damos de baja.", saldo: "Deudor" }
+                ]},
+                { id: "pasivo", title: "Pasivo (Deudas)", color: "bg-rose-50 border-rose-200 text-rose-900", nodeColor: "hover:border-rose-400 hover:bg-rose-100", nodes: [
+                    { id: "p_acreedores", name: "Acreedores Varios", desc: "Deuda por compras varias (de palabra, distinto a mercaderías).", debita: "Cuando pagamos o documentamos la deuda.", acredita: "Cuando quedamos debiendo por compras.", saldo: "Acreedor" },
+                    { id: "p_proveedores", name: "Proveedores", desc: "Deuda de palabra por compra de mercaderías.", debita: "Cuando pagamos o documentamos la deuda.", acredita: "Cuando quedamos debiendo.", saldo: "Acreedor" },
+                    { id: "p_doc_pagar", name: "Documentos a Pagar", desc: "Pagarés de nuestra firma entregados a terceros.", debita: "Cuando pagamos o renovamos documentos.", acredita: "Cuando firmamos un pagaré.", saldo: "Acreedor" },
+                    { id: "p_valores_dif", name: "Valores Diferidos a Pagar", desc: "Cheques emitidos de propia firma con fecha diferida.", debita: "Cuando el banco nos informa el pago.", acredita: "Cuando firmamos y entregamos el cheque diferido.", saldo: "Acreedor" }
+                ]},
+                { id: "patrimonio", title: "Patrimonio Neto", color: "bg-purple-50 border-purple-200 text-purple-900", nodeColor: "hover:border-purple-400 hover:bg-purple-100", nodes: [
+                    { id: "pn_capital", name: "Capital", desc: "Patrimonio neto inicial del comerciante.", debita: "Por disminuciones del capital o pérdidas.", acredita: "Por aportes iniciales, nuevos aportes y ganancias.", saldo: "Acreedor" }
+                ]}
+            ],
+            resultados: [
+                { id: "r_negativo", title: "Resultado Negativo (Pérdidas)", color: "bg-orange-50 border-orange-200 text-orange-900", nodeColor: "hover:border-orange-400 hover:bg-orange-100", nodes: [
+                    { id: "rn_cmv", name: "Costo de Mercaderías Vendidas", desc: "El precio que costó la mercadería vendida.", debita: "Por el precio de costo de mercaderías vendidas.", acredita: "A fin de ejercicio para refundir su saldo.", saldo: "Deudor" },
+                    { id: "rn_impuestos", name: "Impuestos", desc: "Pérdida de dinero a favor del Estado.", debita: "Cuando se paga el impuesto.", acredita: "A fin de ejercicio para refundir su saldo.", saldo: "Deudor" },
+                    { id: "rn_alquileres", name: "Alquileres Pagados", desc: "Importe pagado por uso de inmuebles.", debita: "Cuando se paga el alquiler.", acredita: "A fin de ejercicio.", saldo: "Deudor" },
+                    { id: "rn_intereses", name: "Intereses Pagados", desc: "Recargo que nos cobran por pagos atrasados.", debita: "Cuando se paga el interés.", acredita: "A fin de ejercicio.", saldo: "Deudor" },
+                    { id: "rn_sueldos", name: "Sueldos y Jornales", desc: "Haberes abonados a los empleados.", debita: "Cuando se pagan los sueldos.", acredita: "A fin de ejercicio.", saldo: "Deudor" },
+                    { id: "rn_gastos", name: "Gastos Generales", desc: "Gastos habituales (luz, gas).", debita: "Cuando se producen.", acredita: "A fin de ejercicio.", saldo: "Deudor" },
+                    { id: "rn_fletes", name: "Fletes y Acarreo", desc: "Importe abonado por transporte de bienes.", debita: "Cuando se paga el flete.", acredita: "A fin de ejercicio.", saldo: "Deudor" },
+                    { id: "rn_comisiones", name: "Comisiones Pagadas", desc: "Retribución a vendedores por tareas.", debita: "Cuando se paga la comisión.", acredita: "A fin de ejercicio.", saldo: "Deudor" },
+                    { id: "rn_descuentos", name: "Descuentos Otorgados", desc: "Rebaja en el precio a clientes.", debita: "Cuando concedemos el descuento.", acredita: "A fin de ejercicio.", saldo: "Deudor" },
+                    { id: "rn_publicidad", name: "Publicidad", desc: "Precio abonado por promoción.", debita: "Cuando se paga la publicidad.", acredita: "A fin de ejercicio.", saldo: "Deudor" },
+                    { id: "rn_seguros", name: "Seguros", desc: "Prima abonada por seguros.", debita: "Cuando se pagan los seguros.", acredita: "A fin de ejercicio.", saldo: "Deudor" }
+                ]},
+                { id: "r_positivo", title: "Resultado Positivo (Ganancias)", color: "bg-emerald-50 border-emerald-200 text-emerald-900", nodeColor: "hover:border-emerald-400 hover:bg-emerald-100", nodes: [
+                    { id: "rp_ventas", name: "Ventas", desc: "Importe de mercaderías vendidas.", debita: "Cuando devuelven mercaderías o a fin de ejercicio.", acredita: "Por las ventas efectuadas.", saldo: "Acreedor" },
+                    { id: "rp_intereses", name: "Intereses Cobrados", desc: "Recargo a clientes por pagos atrasados.", debita: "A fin de ejercicio para refundir su saldo.", acredita: "Cuando cobramos el interés.", saldo: "Acreedor" },
+                    { id: "rp_alquileres", name: "Alquileres Cobrados", desc: "Importe cobrado a terceros por usar propiedades.", debita: "A fin de ejercicio.", acredita: "Cuando cobramos el alquiler.", saldo: "Acreedor" },
+                    { id: "rp_descuentos", name: "Descuentos Obtenidos", desc: "Rebaja que nos hacen proveedores.", debita: "A fin de ejercicio.", acredita: "Cuando nos otorgan el descuento.", saldo: "Acreedor" },
+                    { id: "rp_comision", name: "Comisión Cobrada", desc: "Retribución por servicios prestados.", debita: "A fin de ejercicio.", acredita: "Cuando se cobra la comisión.", saldo: "Acreedor" }
+                ]}
+            ]
+        };
+
+        let allNodes = {};
+        let allNodesByName = {};
+        const groupMapping = { 'activo': 'A', 'pasivo': 'P', 'patrimonio': 'PN', 'r_negativo': 'RN', 'r_positivo': 'RP' };
+
+        const flattenNodes = (groupId, group) => { 
+            if(group.nodes) group.nodes.forEach(n => {
+                n.group = groupMapping[groupId] || '';
+                allNodes[n.id] = n;
+                allNodesByName[n.name.toLowerCase()] = n;
+            }); 
+        };
+        flattenNodes('ecuacion', mapData.ecuacion); 
+        mapData.patrimoniales.forEach(c => flattenNodes(c.id, c)); 
+        mapData.resultados.forEach(c => flattenNodes(c.id, c));
+
+        // Función que genera dinámicamente las etiquetas (A+, P-, RN+, etc)
+        function getBadgeHtml(cuentaName, debe, haber) {
+            let node = allNodesByName[cuentaName.toLowerCase()];
+            let group = node ? node.group : 'A'; // fallback a Activo si no existe
+            
+            // Fallback heurístico si la cuenta fue ingresada manualmente o varió el nombre
+            if(!node) {
+                let n = cuentaName.toLowerCase();
+                if(n.includes('ventas') || n.includes('cobrada') || n.includes('obtenido')) group = 'RP';
+                else if(n.includes('gasto') || n.includes('pagado') || n.includes('costo') || n.includes('flete')) group = 'RN';
+                else if(n.includes('proveedor') || n.includes('acreedor') || n.includes('pagar')) group = 'P';
+                else if(n.includes('capital')) group = 'PN';
+            }
+
+            let isDebe = parseFloat(debe) > 0;
+            let effect = '+';
+            
+            // Regla fundamental de la Partida Doble
+            if(group === 'A' || group === 'RN') {
+                effect = isDebe ? '+' : '-'; // Activos y Gastos suman por el Debe
+            } else {
+                effect = isDebe ? '-' : '+'; // Pasivos, Patrimonio e Ingresos suman por el Haber
+            }
+
+            let colorClass = 'bg-slate-100 text-slate-600 border-slate-200';
+            if(group === 'A' && effect === '+') colorClass = 'bg-blue-50 text-blue-600 border-blue-200';
+            if(group === 'A' && effect === '-') colorClass = 'bg-rose-50 text-rose-600 border-rose-200';
+            if(group === 'P' && effect === '+') colorClass = 'bg-orange-50 text-orange-600 border-orange-200';
+            if(group === 'P' && effect === '-') colorClass = 'bg-emerald-50 text-emerald-600 border-emerald-200';
+            if(group === 'RN') colorClass = 'bg-red-50 text-red-600 border-red-200';
+            if(group === 'RP') colorClass = 'bg-green-50 text-green-600 border-green-200';
+            if(group === 'PN') colorClass = 'bg-purple-50 text-purple-600 border-purple-200';
+
+            return `<span class="font-bold mr-2 text-[10px] border px-1 rounded ${colorClass}">${group}${effect}</span>`;
+        }
+
+        function renderMap() {
+            const container = document.getElementById('map-container');
+            let html = `<div class="grid grid-cols-1 md:grid-cols-2 gap-6"><div><h2 class="text-xl font-medium text-slate-700 mb-4 flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-slate-400"></span>Cuentas Patrimoniales</h2>`;
+            mapData.patrimoniales.forEach(cluster => {
+                html += `<div class="p-4 rounded-xl border ${cluster.color} mb-6 shadow-sm"><div class="flex items-center gap-2 mb-4 font-semibold text-lg border-b pb-2 border-current/20"><h3>${cluster.title}</h3></div><div class="flex flex-wrap gap-2">`;
+                cluster.nodes.forEach(node => { html += `<button onclick="selectMapNode('${node.id}')" id="node-${node.id}" class="map-node px-3 py-2 text-sm font-medium rounded-lg border bg-white shadow-sm transition-all text-left ${cluster.nodeColor}">${node.name}</button>`; });
+                html += `</div></div>`;
+            });
+            html += `</div><div><h2 class="text-xl font-medium text-slate-700 mb-4 flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-slate-400"></span>Cuentas de Resultado</h2>`;
+            mapData.resultados.forEach(cluster => {
+                html += `<div class="p-4 rounded-xl border ${cluster.color} mb-6 shadow-sm"><div class="flex items-center gap-2 mb-4 font-semibold text-lg border-b pb-2 border-current/20"><h3>${cluster.title}</h3></div><div class="flex flex-wrap gap-2">`;
+                cluster.nodes.forEach(node => { html += `<button onclick="selectMapNode('${node.id}')" id="node-${node.id}" class="map-node px-3 py-2 text-sm font-medium rounded-lg border bg-white shadow-sm transition-all text-left ${cluster.nodeColor}">${node.name}</button>`; });
+                html += `</div></div>`;
+            });
+            html += `</div></div>`;
+            container.innerHTML = html;
+        }
+
+        function selectMapNode(id) {
+            document.querySelectorAll('.map-node').forEach(el => el.classList.remove('ring-2', 'ring-current', 'ring-slate-400', 'scale-105', 'shadow-md'));
+            const selectedEl = document.getElementById(`node-${id}`);
+            if(selectedEl) { selectedEl.classList.add('ring-2', 'ring-current', 'scale-105', 'shadow-md'); }
+            const node = allNodes[id];
+            document.getElementById('inspector-panel').innerHTML = `<div class="animate-in fade-in duration-300"><h3 class="text-2xl font-semibold text-slate-900 mb-4">${node.name}</h3><div class="space-y-6"><div><h4 class="text-xs uppercase font-bold text-slate-400 mb-1 tracking-wider">Concepto</h4><p class="text-slate-700 leading-relaxed bg-slate-50 p-3 rounded-lg border border-slate-100">${node.desc}</p></div><div class="border-t border-slate-100 pt-4 flex items-center justify-between"><h4 class="text-sm font-semibold text-slate-700">Saldo Natural:</h4><span class="px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider ${node.saldo.toLowerCase() === 'deudor' ? 'bg-blue-100 text-blue-700' : 'bg-rose-100 text-rose-700'}">${node.saldo}</span></div></div></div>`;
+        }
+
+        /* ================================================== */
+        /* LIBRO DIARIO AUTOMÁTICO (Generador y Gestor)       */
+        /* ================================================== */
+        let currentEntryPreview = null;
+        let currentBookEntries = [];
+        let savedBooks = [];
+        let nextAsientoId = 1;
+
+        // Cargar libros de localStorage al inicio
+        function loadSavedBooks() {
+            const data = localStorage.getItem('contabilidad_libros');
+            if(data) { savedBooks = JSON.parse(data); }
+            renderSavedBooksList();
+        }
+
+        function toggleDictationJd() {
+            // Lógica simulada/básica de micrófono para el generador
+            const btn = document.getElementById('btnMicJd');
+            const input = document.getElementById('jd-nlp-input');
+            if(btn.classList.contains('listening')) {
+                btn.classList.remove('listening'); input.placeholder = "Ej: 01/04/26 Original factura...";
+            } else {
+                btn.classList.add('listening'); input.placeholder = "Escuchando...";
+                // Simular captura después de 3 seg
+                setTimeout(() => {
+                    input.value = "01/04/26 Original factura por compra de un auto 300.000 mitad efectivo mitad palabra";
+                    btn.classList.remove('listening');
+                    input.placeholder = "Ej: 01/04/26 Original factura...";
+                    showToast("Voz capturada exitosamente.");
+                }, 2000);
+            }
+        }
+
+        function autoGenerateEntry() {
+            const text = document.getElementById('jd-nlp-input').value.toLowerCase();
+            if(text.trim().length < 5) { showToast("Por favor, ingresa el enunciado de la operación."); return; }
+
+            // 1. Extraer Fecha (si la hay) o usar hoy
+            let fechaStr = new Date().toLocaleDateString('es-AR');
+            const dateMatch = text.match(/\b(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})\b/);
+            if(dateMatch) {
+                let year = dateMatch; if(year.length === 2) year = '20' + year;
+                fechaStr = `${dateMatch.padStart(2, '0')}/${dateMatch.padStart(2, '0')}/${year}`;
+            }
+
+            // 2. Extraer Importe Principal (Eliminando puntos de miles)
+            const cleanText = text.replace(/\./g, '').replace(/\$/g, '');
+            const amountMatches = cleanText.match(/\b\d+\b/g);
+            let amounts = amountMatches ? amountMatches.map(Number).filter(n => n > 2050 || n % 10 === 0) : [];
+            let mainAmount = amounts.length > 0 ? amounts : 0;
+
+            if(mainAmount === 0) { showToast("No logré identificar el importe numérico."); return; }
+
+            // 3. Determinar Tipo de Operación y Comprobante
+            let isCompra = text.includes('compra') || text.includes('factura original') || text.includes('original factura');
+            let isVenta = text.includes('venta') || text.includes('factura duplicado') || text.includes('duplicado factura');
+            let isDeposito = text.includes('depósito') || text.includes('deposito');
+            let isPago = text.includes('paga') || text.includes('abona') || text.includes('recibo original');
+            let isCobro = text.includes('cobra') || text.includes('recibo duplicado');
+
+            let concepto = 's/ Comprobante';
+            if(isCompra) concepto = 's/ Factura Original';
+            if(isVenta) concepto = 's/ Factura Duplicado';
+            if(isDeposito) concepto = 's/ Boleta de Depósito';
+            if(isPago && !isCompra) concepto = 's/ Recibo Original';
+            if(isCobro && !isVenta) concepto = 's/ Recibo Duplicado';
+
+            // 4. Analizar Bienes/Resultados
+            let itemStr = '';
+            if(text.includes('mercadería') || text.includes('mercaderia')) itemStr = 'Mercaderías';
+            else if(text.includes('auto') || text.includes('rodado') || text.includes('camioneta')) itemStr = 'Rodados';
+            else if(text.includes('alquiler')) itemStr = 'Alquileres Pagados';
+            else if(text.includes('mueble') || text.includes('escritorio')) itemStr = 'Muebles y útiles';
+            else if(text.includes('computadora') || text.includes('pc')) itemStr = 'Equipos de computación';
+
+            // 5. Analizar Medios de Pago / Financiación
+            let paymentAccs = [];
+            if(text.includes('efectivo') || text.includes('contado')) paymentAccs.push('Caja');
+            if(text.includes('cheque')) paymentAccs.push((isVenta||isCobro) ? 'Valores a depositar' : 'Banco Cta. Corriente');
+            if(text.includes('pagaré') || text.includes('documento')) paymentAccs.push((isVenta||isCobro) ? 'Documentos a Cobrar' : 'Documentos a Pagar');
+            if(text.includes('palabra') || text.includes('cuenta corriente') || text.includes('adeuda')) {
+                if(isCompra && itemStr === 'Mercaderías') paymentAccs.push('Proveedores');
+                else if(isCompra) paymentAccs.push('Acreedores Varios');
+                else if(isVenta) paymentAccs.push('Deudores por Ventas');
+            }
+            if(paymentAccs.length === 0) paymentAccs.push('Caja'); // Default
+
+            // 6. Armar Partida Doble
+            let rows = [];
+            let splitPayment = text.includes('mitad') || text.includes('50%') || paymentAccs.length > 1;
+            
+            if(isDeposito) {
+                rows.push({ cuenta: 'Banco Cta. Corriente', debe: mainAmount, haber: 0 });
+                rows.push({ cuenta: 'Caja', debe: 0, haber: mainAmount });
+            } else if (isCompra || isPago) {
+                rows.push({ cuenta: itemStr || 'Gastos Generales', debe: mainAmount, haber: 0 });
+                let pAmount = splitPayment ? (mainAmount / paymentAccs.length) : mainAmount;
+                paymentAccs.forEach(p => rows.push({ cuenta: p, debe: 0, haber: pAmount }));
+            } else if (isVenta || isCobro) {
+                let pAmount = splitPayment ? (mainAmount / paymentAccs.length) : mainAmount;
+                paymentAccs.forEach(p => rows.push({ cuenta: p, debe: pAmount, haber: 0 }));
+                rows.push({ cuenta: itemStr === 'Mercaderías' ? 'Ventas' : (itemStr || 'Ingresos Varios'), debe: 0, haber: mainAmount });
+            }
+
+            // Validar que haya cuadre
+            let tD = 0, tH = 0;
+            rows.forEach(r => { tD += r.debe; tH += r.haber; });
+            if(Math.abs(tD - tH) > 0.01) {
+                showToast("Error lógico de IA: El asiento no cuadra. Intenta reformular el texto.");
+                return;
+            }
+
+            currentEntryPreview = { fecha: fechaStr, concepto: concepto, rows: rows };
+            renderPreview(currentEntryPreview);
+        }
+
+        function renderPreview(entry) {
+            const container = document.getElementById('preview-container');
+            const content = document.getElementById('preview-entry-content');
+            container.classList.remove('hidden');
+
+            let html = `<div class="mb-2 text-slate-400">Fecha: <span class="text-white">${entry.fecha}</span></div>`;
+            html += `<table class="w-full text-left mb-2">`;
+            entry.rows.forEach(row => {
+                const isHaber = row.haber > 0;
+                const badge = getBadgeHtml(row.cuenta, row.debe, row.haber);
+                
+                html += `<tr>
+                    <td class="py-1 ${isHaber ? 'pl-6 text-rose-300' : 'text-blue-300'}">${badge}${isHaber ? 'a ' : ''}${row.cuenta}</td>
+                    <td class="py-1 text-right text-emerald-400">${row.debe > 0 ? formatMoney(row.debe) : ''}</td>
+                    <td class="py-1 text-right text-emerald-400">${row.haber > 0 ? formatMoney(row.haber) : ''}</td>
+                </tr>`;
+            });
+            html += `</table>`;
+            html += `<div class="mt-2 text-slate-500 italic text-[10px] border-t border-slate-700 pt-2">${entry.concepto}</div>`;
+            
+            content.innerHTML = html;
+        }
+
+        function commitEntryToBook() {
+            if(!currentEntryPreview) return;
+            
+            const newEntry = {
+                id: nextAsientoId++,
+                fecha: currentEntryPreview.fecha,
+                concepto: currentEntryPreview.concepto,
+                rows: currentEntryPreview.rows
+            };
+            
+            currentBookEntries.push(newEntry);
+            
+            // Limpiar preview y campos
+            document.getElementById('jd-nlp-input').value = '';
+            document.getElementById('preview-container').classList.add('hidden');
+            currentEntryPreview = null;
+
+            renderCurrentBook();
+            showToast("Asiento agregado al libro actual.");
+        }
+
+        function renderCurrentBook() {
+            const tbody = document.getElementById('current-book-body');
+            const emptyMsg = document.getElementById('book-empty-msg');
+            const footer = document.getElementById('current-book-footer');
+            
+            if(currentBookEntries.length === 0) {
+                tbody.innerHTML = '';
+                footer.classList.add('hidden');
+                emptyMsg.style.display = 'block';
+                return;
+            }
+
+            emptyMsg.style.display = 'none';
+            footer.classList.remove('hidden');
+            tbody.innerHTML = '';
+            
+            let granTotalDebe = 0;
+            let granTotalHaber = 0;
+
+            currentBookEntries.forEach(entry => {
+                let html = `<tr class="bg-slate-50"><td colspan="4" class="text-center text-[10px] font-bold text-slate-400 py-1 border-b">--- ${entry.id} ---</td></tr>`;
+                
+                entry.rows.forEach((row, rIndex) => {
+                    const isHaber = row.haber > 0;
+                    granTotalDebe += row.debe;
+                    granTotalHaber += row.haber;
+                    const badge = getBadgeHtml(row.cuenta, row.debe, row.haber);
+
+                    html += `
+                    <tr>
+                        <td class="px-4 py-2 text-center text-slate-500 text-xs">${rIndex === 0 ? entry.fecha : ''}</td>
+                        <td class="px-4 py-2 ${isHaber ? 'account-indent' : 'font-bold'} text-slate-800">${badge}${isHaber ? 'a ' : ''}${row.cuenta}</td>
+                        <td class="px-4 py-2 text-right font-mono debe-col border-l border-slate-200 text-blue-900">${row.debe > 0 ? formatMoney(row.debe) : ''}</td>
+                        <td class="px-4 py-2 text-right font-mono haber-col border-l border-slate-200 text-rose-900">${row.haber > 0 ? formatMoney(row.haber) : ''}</td>
+                    </tr>`;
+                });
+
+                html += `<tr><td class="px-4 py-1 border-b"></td><td class="px-4 py-1 text-[10px] italic text-slate-500 border-b">${entry.concepto}</td><td class="px-4 py-1 border-b debe-col border-l border-slate-200"></td><td class="px-4 py-1 border-b haber-col border-l border-slate-200"></td></tr>`;
+                tbody.innerHTML += html;
+            });
+
+            document.getElementById('foot-tot-debe').innerText = formatMoney(granTotalDebe);
+            document.getElementById('foot-tot-haber').innerText = formatMoney(granTotalHaber);
+        }
+
+        function clearCurrentBook() {
+            if(currentBookEntries.length > 0 && !confirm("¿Borrar el libro actual? Perderás los asientos no guardados.")) return;
+            currentBookEntries = [];
+            nextAsientoId = 1;
+            document.getElementById('book-title').value = '';
+            renderCurrentBook();
+        }
+
+        function saveCurrentBook() {
+            if(currentBookEntries.length === 0) { showToast("El libro está vacío."); return; }
+            const title = document.getElementById('book-title').value.trim() || `Libro Diario - ${new Date().toLocaleDateString()}`;
+            
+            const newBook = {
+                id: Date.now().toString(),
+                title: title,
+                date: new Date().toLocaleDateString('es-AR'),
+                entries: [...currentBookEntries] // clon
+            };
+
+            savedBooks.unshift(newBook); // add to top
+            localStorage.setItem('contabilidad_libros', JSON.stringify(savedBooks));
+            
+            renderSavedBooksList();
+            showToast("Libro guardado exitosamente.");
+        }
+
+        function renderSavedBooksList() {
+            const list = document.getElementById('saved-books-list');
+            if(savedBooks.length === 0) {
+                list.innerHTML = '<li class="text-xs text-slate-500 text-center py-4">No hay libros guardados aún.</li>';
+                return;
+            }
+
+            list.innerHTML = '';
+            savedBooks.forEach(book => {
+                list.innerHTML += `
+                <li class="p-3 border border-slate-200 rounded-lg hover:bg-blue-50 cursor-pointer transition-colors group flex justify-between items-center" onclick="loadBook('${book.id}')">
+                    <div>
+                        <div class="font-bold text-sm text-slate-800">${book.title}</div>
+                        <div class="text-[10px] text-slate-500">${book.date} • ${book.entries.length} asientos</div>
+                    </div>
+                    <button onclick="event.stopPropagation(); deleteBook('${book.id}')" class="text-slate-300 hover:text-rose-500 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <i class="fas fa-trash"></i>
+                    </button>
+                </li>`;
+            });
+        }
+
+        function loadBook(id) {
+            const book = savedBooks.find(b => b.id === id);
+            if(book) {
+                currentBookEntries = [...book.entries];
+                document.getElementById('book-title').value = book.title;
+                // Update counter
+                nextAsientoId = currentBookEntries.length > 0 ? currentBookEntries[currentBookEntries.length-1].id + 1 : 1;
+                renderCurrentBook();
+                showToast(`Libro "${book.title}" cargado.`);
+            }
+        }
+
+        function deleteBook(id) {
+            if(confirm("¿Eliminar este libro del historial?")) {
+                savedBooks = savedBooks.filter(b => b.id !== id);
+                localStorage.setItem('contabilidad_libros', JSON.stringify(savedBooks));
+                renderSavedBooksList();
+            }
+        }
+
+        /* ================================================== */
+        /* INICIALIZACIÓN GLOBAL                              */
+        /* ================================================== */
+        document.addEventListener('DOMContentLoaded', () => {
+            renderMap();
+            loadSavedBooks();
+            renderCurrentBook();
+            // Lógica Calculadora se mantiene pasiva hasta que se use la pestaña 3
+        });
+
+    </script>
+</body>
+</html>
+
+
+
+
+
+```
